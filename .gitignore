@@ -1,0 +1,17 @@
+# Python
+ingestion/.venv/
+ingestion/cache/
+__pycache__/
+*.pyc
+*.pyo
+.env
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# Docker
+.docker/
+
+# OS
+.DS_Store
