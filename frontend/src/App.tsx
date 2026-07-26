@@ -2,19 +2,17 @@ import { useState, useMemo } from "react";
 import RaceSelector from "./components/RaceSelector";
 import TrackMap from "./components/TrackMap";
 import TireStrategy from "./components/TireStrategy";
-import GapChart from "./components/GapChart";
 import PitStopSimulator from "./components/PitStopSimulator";
 import AskRace from "./components/AskRace";
 import { useRaceData } from "./hooks/useRaceData";
 import { useUndercutDetection } from "./hooks/useUndercutDetection";
 import type { Race } from "./types";
 
-type Tab = "track" | "strategy" | "gap" | "pitstop" | "ask";
+type Tab = "track" | "strategy" | "pitstop" | "ask";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "track",    label: "Track Replay"     },
   { id: "strategy", label: "Tire Strategy"    },
-  { id: "gap",      label: "Gap to Leader"    },
   { id: "pitstop",  label: "Pit Stop What-If" },
   { id: "ask",      label: "Ask the Race"     },
 ];
@@ -154,7 +152,6 @@ export default function App() {
             {tab !== "track" && (
               <div style={{ maxWidth: 1120, margin: "0 auto", padding: "16px 28px 28px" }}>
                 {tab === "strategy" && <TireStrategy laps={laps} pitStops={pitStops} drivers={drivers} undercutEvents={undercutEvents} />}
-                {tab === "gap"      && <GapChart laps={laps} drivers={drivers} pitStops={pitStops} />}
                 {tab === "pitstop"  && (
                   <PitStopSimulator raceId={selectedRace.id} drivers={drivers} laps={laps} pitStops={pitStops} />
                 )}
