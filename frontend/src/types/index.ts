@@ -68,6 +68,22 @@ export interface ReplayPoint {
   driver_id: number;
 }
 
+export interface UndercutEvent {
+  type: "undercut" | "overcut";
+  success: boolean;
+  aggressorId: number;
+  aggressorAbbr: string;
+  aggressorColor: string | null;
+  aggressorPitLap: number;
+  targetId: number;
+  targetAbbr: string;
+  targetColor: string | null;
+  targetPitLap: number;
+  firstPitLap: number;
+  posBefore: { aggressor: number; target: number };
+  posAfter: { aggressor: number; target: number };
+}
+
 export interface PitStopSimResult {
   actual_pit_lap: number;
   hypothetical_pit_lap: number;

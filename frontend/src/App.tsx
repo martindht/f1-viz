@@ -5,6 +5,7 @@ import TireStrategy from "./components/TireStrategy";
 import GapChart from "./components/GapChart";
 import PitStopSimulator from "./components/PitStopSimulator";
 import { useRaceData } from "./hooks/useRaceData";
+import { useUndercutDetection } from "./hooks/useUndercutDetection";
 import type { Race } from "./types";
 
 type Tab = "track" | "strategy" | "gap" | "pitstop";
@@ -21,6 +22,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("track");
 
   const { drivers, laps, pitStops, track, loading, error } = useRaceData(selectedRace?.id ?? null);
+  const undercutEvents = useUndercutDetection(laps, pitStops);
 
   const totalLaps = laps.length ? Math.max(...laps.map(l => l.lap_number)) : 0;
 
@@ -140,6 +142,7 @@ export default function App() {
                   laps={laps}
                   drivers={drivers}
                   pitStops={pitStops}
+                  undercutEvents={undercutEvents}
                   weather={selectedRace}
                 />
               </div>
@@ -148,7 +151,7 @@ export default function App() {
             {/* Other tabs: constrained to readable width */}
             {tab !== "track" && (
               <div style={{ maxWidth: 1120, margin: "0 auto", padding: "16px 28px 28px" }}>
-                {tab === "strategy" && <TireStrategy laps={laps} pitStops={pitStops} drivers={drivers} />}
+                {tab === "strategy" && <TireStrategy laps={laps} pitStops={pitStops} drivers={drivers} undercutEvents={undercutEvents} />}
                 {tab === "gap"      && <GapChart laps={laps} drivers={drivers} pitStops={pitStops} />}
                 {tab === "pitstop"  && (
                   <PitStopSimulator raceId={selectedRace.id} drivers={drivers} laps={laps} pitStops={pitStops} />

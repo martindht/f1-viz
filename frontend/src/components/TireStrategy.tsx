@@ -1,9 +1,10 @@
-import type { Lap, PitStop, Driver } from "../types";
+import type { Lap, PitStop, Driver, UndercutEvent } from "../types";
 
 interface Props {
   laps: Lap[];
   pitStops: PitStop[];
   drivers: Driver[];
+  undercutEvents: UndercutEvent[];
 }
 
 const COMPOUND_COLORS: Record<string, string> = {
@@ -51,7 +52,7 @@ function getStints(driverLaps: Lap[]): Stint[] {
   return stints;
 }
 
-export default function TireStrategy({ laps, pitStops, drivers }: Props) {
+export default function TireStrategy({ laps, pitStops, drivers, undercutEvents }: Props) {
   const maxLap = Math.max(...laps.map((l) => l.lap_number), 1);
 
   // Group laps by driver
@@ -80,6 +81,7 @@ export default function TireStrategy({ laps, pitStops, drivers }: Props) {
   const ROW_H = 28;
   const LABEL_W = 52;
   const BAR_H = 16;
+  const W = 800 - LABEL_W - 16;
   const svgH = driverOrder.length * ROW_H + 40;
   const svgW = "100%";
 
@@ -132,7 +134,6 @@ export default function TireStrategy({ laps, pitStops, drivers }: Props) {
             const pits = pitMap.get(driver.id) ?? new Set();
             const y = i * ROW_H + 4;
             const barY = y + (ROW_H - BAR_H) / 2;
-            const W = 800 - LABEL_W - 16;
 
             return (
               <g key={driver.id}>
@@ -166,7 +167,95 @@ export default function TireStrategy({ laps, pitStops, drivers }: Props) {
               </g>
             );
           })}
+
+          {/* Undercut/overcut diamond markers on aggressor rows */}
+          {undercutEvents.map((ev, idx) => {
+            const rowIdx = driverOrder.findIndex(d => d.id === ev.aggressorId);
+            if (rowIdx < 0) return null;
+            const x   = LABEL_W + (ev.aggressorPitLap / maxLap) * W;
+            const y   = rowIdx * ROW_H + 4;
+            const by  = y + (ROW_H - BAR_H) / 2;
+            const cy  = by + BAR_H / 2;
+            const col = ev.success ? "#00d2be" : "rgba(255,135,0,0.8)";
+            return (
+              <polygon
+                key={idx}
+                points={`${x},${cy - 7} ${x + 5},${cy} ${x},${cy + 7} ${x - 5},${cy}`}
+                fill={col}
+                stroke="rgba(0,0,0,0.6)"
+                strokeWidth={0.5}
+              />
+            );
+          })}
         </svg>
+      </div>
+
+      {/* ── Strategy Insights panel ── */}
+      <div style={{ marginTop: 28, borderTop: "1px solid var(--border)", paddingTop: 20 }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 14 }}>
+          <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", color: "var(--text-muted)" }}>
+            STRATEGY INSIGHTS
+          </span>
+          <span style={{ fontSize: 11, color: "var(--text-dim)" }}>
+            {undercutEvents.length === 0
+              ? "No events detected"
+              : `${undercutEvents.length} event${undercutEvents.length > 1 ? "s" : ""} · undercut/overcut attempts within 3-lap window, SC-free`}
+          </span>
+        </div>
+
+        {undercutEvents.length === 0 ? null : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {undercutEvents.map((ev, i) => (
+              <div key={i} style={{
+                display: "flex", alignItems: "center", gap: 12,
+                padding: "8px 14px",
+                background: ev.success ? "rgba(0,210,190,0.05)" : "rgba(255,255,255,0.02)",
+                border: `1px solid ${ev.success ? "rgba(0,210,190,0.18)" : "var(--border-sub)"}`,
+                borderRadius: 8,
+              }}>
+                <span style={{ fontSize: 10, color: "var(--text-muted)", width: 44, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
+                  Lap {ev.firstPitLap}
+                </span>
+
+                <span style={{
+                  fontSize: 9, fontWeight: 800, letterSpacing: "0.07em",
+                  padding: "2px 7px", borderRadius: 4, flexShrink: 0,
+                  background: ev.type === "undercut" ? "rgba(0,210,190,0.14)" : "rgba(255,135,0,0.14)",
+                  color: ev.type === "undercut" ? "#00d2be" : "#ff8700",
+                }}>
+                  {ev.type.toUpperCase()}
+                </span>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flex: 1 }}>
+                  <div style={{ width: 8, height: 8, borderRadius: "50%", background: ev.aggressorColor ?? "#888", flexShrink: 0 }} />
+                  <span style={{ fontSize: 12, fontWeight: 700 }}>{ev.aggressorAbbr}</span>
+                  <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                    {ev.type === "undercut" ? "pitted L" + ev.aggressorPitLap + ", undercut" : "stayed out, overcut"}
+                  </span>
+                  <div style={{ width: 8, height: 8, borderRadius: "50%", background: ev.targetColor ?? "#888", flexShrink: 0 }} />
+                  <span style={{ fontSize: 12, fontWeight: 700 }}>{ev.targetAbbr}</span>
+                  {ev.type === "overcut" && (
+                    <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                      {"(pitted L" + ev.targetPitLap + ")"}
+                    </span>
+                  )}
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                  <span style={{ fontSize: 11, color: "var(--text-muted)", fontVariantNumeric: "tabular-nums" }}>
+                    P{ev.posBefore.aggressor} → P{ev.posAfter.aggressor}
+                  </span>
+                  <span style={{
+                    fontSize: 11, fontWeight: 700,
+                    color: ev.success ? "#00d2be" : "var(--text-dim)",
+                  }}>
+                    {ev.success ? "✓ gained" : "✗ failed"}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

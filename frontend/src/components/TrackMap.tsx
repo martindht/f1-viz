@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { api } from "../api/client";
-import type { TrackData, ReplayPoint, Lap, Driver, Race, PitStop } from "../types";
+import type { TrackData, ReplayPoint, Lap, Driver, Race, PitStop, UndercutEvent } from "../types";
 
 interface Props {
   raceId: number;
@@ -10,6 +10,7 @@ interface Props {
   laps: Lap[];
   drivers: Driver[];
   pitStops: PitStop[];
+  undercutEvents: UndercutEvent[];
   weather: Race | null;
 }
 
@@ -73,7 +74,7 @@ function fmtLap(s: number) {
 
 // ── component ─────────────────────────────────────────────────────────────────
 
-export default function TrackMap({ raceId, track, totalLaps, lapTrackStatus, laps, drivers, pitStops, weather }: Props) {
+export default function TrackMap({ raceId, track, totalLaps, lapTrackStatus, laps, drivers, pitStops, undercutEvents, weather }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef   = useRef<HTMLDivElement>(null);
   const animRef   = useRef<number>(0);
@@ -698,6 +699,20 @@ export default function TrackMap({ raceId, track, totalLaps, lapTrackStatus, lap
                 width: 1.5,
                 height: 10,
                 background: "rgba(255,255,255,0.28)",
+                borderRadius: 1,
+                pointerEvents: "none",
+              }} />
+            ))}
+
+            {/* Undercut/overcut event markers — taller, colored */}
+            {undercutEvents.map((ev, i) => (
+              <div key={`uc-${i}`} style={{
+                position: "absolute",
+                left: `${((ev.firstPitLap - 1) / (totalLaps || 1)) * 100}%`,
+                top: -6,
+                width: 2,
+                height: 16,
+                background: ev.success ? "#00d2be" : "rgba(255,135,0,0.55)",
                 borderRadius: 1,
                 pointerEvents: "none",
               }} />
