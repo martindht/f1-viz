@@ -68,6 +68,13 @@ export interface ReplayPoint {
   driver_id: number;
 }
 
+export interface AskResult {
+  answer: string | null;
+  query_description: string | null;
+  rows: Record<string, string | number | null>[];
+  clarification: string | null;
+}
+
 export interface UndercutEvent {
   type: "undercut" | "overcut";
   success: boolean;

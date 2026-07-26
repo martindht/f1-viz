@@ -4,17 +4,19 @@ import TrackMap from "./components/TrackMap";
 import TireStrategy from "./components/TireStrategy";
 import GapChart from "./components/GapChart";
 import PitStopSimulator from "./components/PitStopSimulator";
+import AskRace from "./components/AskRace";
 import { useRaceData } from "./hooks/useRaceData";
 import { useUndercutDetection } from "./hooks/useUndercutDetection";
 import type { Race } from "./types";
 
-type Tab = "track" | "strategy" | "gap" | "pitstop";
+type Tab = "track" | "strategy" | "gap" | "pitstop" | "ask";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "track",    label: "Track Replay"     },
   { id: "strategy", label: "Tire Strategy"    },
   { id: "gap",      label: "Gap to Leader"    },
   { id: "pitstop",  label: "Pit Stop What-If" },
+  { id: "ask",      label: "Ask the Race"     },
 ];
 
 export default function App() {
@@ -155,6 +157,9 @@ export default function App() {
                 {tab === "gap"      && <GapChart laps={laps} drivers={drivers} pitStops={pitStops} />}
                 {tab === "pitstop"  && (
                   <PitStopSimulator raceId={selectedRace.id} drivers={drivers} laps={laps} pitStops={pitStops} />
+                )}
+                {tab === "ask" && (
+                  <AskRace raceId={selectedRace.id} raceName={selectedRace.name} />
                 )}
               </div>
             )}

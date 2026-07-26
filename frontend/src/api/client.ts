@@ -1,10 +1,23 @@
-import type { Race, Driver, Lap, PitStop, TrackData, ReplayPoint, PitStopSimResult } from "../types";
+import type { Race, Driver, Lap, PitStop, TrackData, ReplayPoint, PitStopSimResult, AskResult } from "../types";
 
 const BASE = "/api";
 
 async function get<T>(path: string): Promise<T> {
   const res = await fetch(`${BASE}${path}`);
   if (!res.ok) throw new Error(`API error ${res.status}: ${path}`);
+  return res.json();
+}
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    throw new Error(text || `API error ${res.status}`);
+  }
   return res.json();
 }
 
@@ -26,4 +39,6 @@ export const api = {
     get<PitStopSimResult>(
       `/races/${raceId}/pitstop-sim?driver_id=${driverId}&actual_pit_lap=${actualPitLap}&hypothetical_pit_lap=${hypotheticalPitLap}`
     ),
+  ask: (raceId: number, question: string) =>
+    post<AskResult>(`/races/${raceId}/ask`, { question }),
 };
