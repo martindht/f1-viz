@@ -81,6 +81,7 @@ export default function TrackMap({ raceId, track, totalLaps, lapTrackStatus, lap
 
   const samplePosRef  = useRef(0);
   const lastTsRef     = useRef(0);
+  const lastKnownRef  = useRef<Map<number, { x: number; y: number; color: string; abbr: string }>>(new Map());
 
   // Refs for animation loop (avoids stale closures without restarting the loop)
   const playingRef    = useRef(false);
@@ -95,7 +96,7 @@ export default function TrackMap({ raceId, track, totalLaps, lapTrackStatus, lap
   const [playing,    setPlaying]    = useState(false);
   const [speed,      setSpeed]      = useState<Speed>(1);
   const [showNames,  setShowNames]  = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [replayData,  setReplayData]  = useState<Map<number, ReplayPoint[]>>(new Map());
   const [loadingLap,  setLoadingLap]  = useState(false);
 
@@ -278,6 +279,26 @@ export default function TrackMap({ raceId, track, totalLaps, lapTrackStatus, lap
         stroke(outline.slice(s1, s2), T.s2, 7);
         stroke(outline.slice(s2),     T.s3, 7);
         stroke(outline, T.edge, 2);
+
+        // Start/finish line — perpendicular to track at outline[0]
+        const sf   = outline[0];
+        const sfFwd = outline[1];
+        const sfBwd = outline[outline.length - 1];
+        const tdx  = sfFwd.x - sfBwd.x, tdy = sfFwd.y - sfBwd.y;
+        const tlen = Math.sqrt(tdx * tdx + tdy * tdy) || 1;
+        const nx = -tdy / tlen, ny = tdx / tlen; // perpendicular
+        const hl = 14; // half-length in canvas units
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(sf.x + nx * hl, sf.y + ny * hl);
+        ctx.lineTo(sf.x - nx * hl, sf.y - ny * hl);
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5;
+        ctx.lineCap = "butt"; ctx.stroke();
+        ctx.font = "bold 8px 'Inter',monospace";
+        ctx.fillStyle = "rgba(255,255,255,0.7)";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("S/F", sf.x + nx * (hl + 8), sf.y + ny * (hl + 8));
+        ctx.restore();
       }
 
       // Cars
@@ -329,6 +350,9 @@ export default function TrackMap({ raceId, track, totalLaps, lapTrackStatus, lap
         const color    = pt1.team_color?.startsWith("#") ? pt1.team_color : "#888";
         const inBattle = battleIds.has(dId);
 
+        // Update last-known position for this driver
+        lastKnownRef.current.set(dId, { x: rawX, y: rawY, color, abbr: pt1.abbreviation });
+
         // Glow + dot
         ctx.shadowBlur  = inBattle ? 26 : 14;
         ctx.shadowColor = inBattle ? "#f5c040" : color;
@@ -355,6 +379,24 @@ export default function TrackMap({ raceId, track, totalLaps, lapTrackStatus, lap
         }
       }
 
+      // Frozen DNF dots — drivers with a last-known pos but no data this lap
+      const activeIds = new Set(byDriver.keys());
+      for (const [dId, last] of lastKnownRef.current) {
+        if (activeIds.has(dId)) continue;
+        const { x, y } = toCanvas({ x: last.x, y: last.y });
+        ctx.globalAlpha = 0.22;
+        ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = last.color; ctx.fill();
+        ctx.globalAlpha = 0.4;
+        ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255,255,255,0.3)"; ctx.lineWidth = 1; ctx.stroke();
+        ctx.globalAlpha = 0.45;
+        ctx.font = "bold 7px 'Inter',monospace";
+        ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("✕", x, y + 0.5);
+        ctx.globalAlpha = 1;
+      }
+
       animRef.current = requestAnimationFrame(frame);
     }
 
@@ -365,6 +407,7 @@ export default function TrackMap({ raceId, track, totalLaps, lapTrackStatus, lap
   const handleScrub = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setPlaying(false);
     samplePosRef.current = 0;
+    lastKnownRef.current = new Map(); // reset frozen positions when scrubbing
     const n = Number(e.target.value);
     currentLapRef.current = n;
     setCurrentLap(n);
@@ -380,16 +423,16 @@ export default function TrackMap({ raceId, track, totalLaps, lapTrackStatus, lap
 
   const toggleDriver = useCallback((id: number) => {
     setSelectedIds(prev => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
+      if (prev.includes(id)) return prev.filter(x => x !== id);
+      if (prev.length < 3)   return [...prev, id];
+      return [...prev.slice(1), id]; // drop oldest, add newest
     });
   }, []);
 
   const status       = lapTrackStatus[currentLap];
   const statusMeta   = STATUS_META[status];
   const carCount     = (replayData.get(currentLap) ?? []).reduce((s, p) => s.add(p.driver_id), new Set<number>()).size;
-  const selectedRows = leaderboard.filter(r => selectedIds.has(r.driver.id));
+  const selectedRows = leaderboard.filter(r => selectedIds.includes(r.driver.id));
 
   return (
     <div style={{
@@ -585,7 +628,7 @@ export default function TrackMap({ raceId, track, totalLaps, lapTrackStatus, lap
               const compound   = lap?.compound ?? "";
               const compColor  = COMPOUND_COLORS[compound] ?? "#444";
               const isLeader   = i === 0 && !dnf;
-              const isSelected = selectedIds.has(d.id);
+              const isSelected = selectedIds.includes(d.id);
               return (
                 <div
                   key={d.id}
