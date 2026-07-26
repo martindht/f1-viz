@@ -1,5 +1,4 @@
 import os
-import anthropic
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from database import get_db, query
@@ -300,7 +299,7 @@ def describe_intent(intent: dict) -> str:
 # ── Answer formatter (second Claude call) ─────────────────────────────────────
 
 def format_answer(question: str, query_desc: str, rows: list[dict],
-                  client: anthropic.Anthropic) -> str:
+                  client) -> str:
     if not rows:
         return "No data found — this compound or lap range may not have enough clean laps in this race."
 
@@ -337,6 +336,11 @@ class AskRequest(BaseModel):
 
 @router.post("/ask")
 def ask_race(race_id: int, body: AskRequest, db=Depends(get_db)):
+    try:
+        import anthropic
+    except ImportError:
+        raise HTTPException(503, "anthropic package not installed — run: pip install 'anthropic>=0.40.0'")
+
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
         raise HTTPException(503, "ANTHROPIC_API_KEY not configured")
