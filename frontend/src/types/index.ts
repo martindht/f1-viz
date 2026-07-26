@@ -6,6 +6,12 @@ export interface Race {
   circuit_name: string;
   circuit_key: string;
   race_date: string | null;
+  air_temp_c: number | null;
+  track_temp_c: number | null;
+  humidity_pct: number | null;
+  wind_speed_kmh: number | null;
+  wind_dir: string | null;
+  rainfall: boolean | null;
 }
 
 export interface Driver {
@@ -67,6 +73,9 @@ export interface PitStopSimResult {
   hypothetical_pit_lap: number;
   lap_delta: number;
   deg_rate_s_per_lap: number;
+  window_cost_s: number;
+  post_pit_gain_s: number;
+  remaining_laps_after_hyp_pit: number;
   total_time_delta_s: number;
   interpretation: string;
   affected_laps: {
@@ -75,5 +84,6 @@ export interface PitStopSimResult {
     hypothetical_lap_time_s: number | null;
     delta_s: number | null;
     tyre_life: number | null;
+    safety_car: boolean;
   }[];
 }

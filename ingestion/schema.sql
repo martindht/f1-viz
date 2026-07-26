@@ -73,3 +73,11 @@ CREATE TABLE IF NOT EXISTS track_outline (
 
 CREATE INDEX IF NOT EXISTS idx_laps_race_driver ON laps(race_id, driver_id);
 CREATE INDEX IF NOT EXISTS idx_positions_race_lap ON positions(race_id, lap_number);
+
+-- Weather columns added as safe migrations (no-op if already present)
+ALTER TABLE races ADD COLUMN IF NOT EXISTS air_temp_c    REAL;
+ALTER TABLE races ADD COLUMN IF NOT EXISTS track_temp_c  REAL;
+ALTER TABLE races ADD COLUMN IF NOT EXISTS humidity_pct  REAL;
+ALTER TABLE races ADD COLUMN IF NOT EXISTS wind_speed_kmh REAL;
+ALTER TABLE races ADD COLUMN IF NOT EXISTS wind_dir      TEXT;
+ALTER TABLE races ADD COLUMN IF NOT EXISTS rainfall      BOOLEAN;

@@ -9,7 +9,10 @@ Usage:
 """
 
 import argparse
+import logging
 import os
+
+logging.getLogger("fastf1.core").setLevel(logging.ERROR)
 import sys
 import math
 import numpy as np
@@ -51,7 +54,7 @@ def ingest_race(conn, year: int, round_number: int):
     print(f"\n=== Ingesting {year} Round {round_number} ===")
 
     session = fastf1.get_session(year, round_number, "R")
-    session.load(telemetry=True, laps=True, weather=False, messages=False)
+    session.load(telemetry=True, laps=True, weather=True, messages=False)
 
     event = session.event
     race_name = event["EventName"]
@@ -61,19 +64,44 @@ def ingest_race(conn, year: int, round_number: int):
 
     cur = conn.cursor()
 
+    # Weather: median values across the session
+    air_temp = track_temp = humidity = wind_speed = wind_dir = rainfall = None
+    try:
+        wd = session.weather_data
+        if wd is not None and len(wd) > 0:
+            air_temp   = safe_float(wd["AirTemp"].median())   if "AirTemp"   in wd.columns else None
+            track_temp = safe_float(wd["TrackTemp"].median()) if "TrackTemp" in wd.columns else None
+            humidity   = safe_float(wd["Humidity"].median())  if "Humidity"  in wd.columns else None
+            wind_speed = safe_float(wd["WindSpeed"].median()) if "WindSpeed" in wd.columns else None
+            if "WindDirection" in wd.columns:
+                deg = float(wd["WindDirection"].median())
+                dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+                wind_dir = dirs[round(deg / 45) % 8]
+            rainfall = bool(wd["Rainfall"].any()) if "Rainfall" in wd.columns else False
+    except Exception as e:
+        print(f"  Weather skipped: {e}")
+
     # Upsert race
     cur.execute(
         """
-        INSERT INTO races (year, round, name, circuit_name, circuit_key, race_date)
-        VALUES (%s, %s, %s, %s, %s, %s)
+        INSERT INTO races (year, round, name, circuit_name, circuit_key, race_date,
+                           air_temp_c, track_temp_c, humidity_pct, wind_speed_kmh, wind_dir, rainfall)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (year, round) DO UPDATE SET
             name = EXCLUDED.name,
             circuit_name = EXCLUDED.circuit_name,
             circuit_key = EXCLUDED.circuit_key,
-            race_date = EXCLUDED.race_date
+            race_date = EXCLUDED.race_date,
+            air_temp_c = EXCLUDED.air_temp_c,
+            track_temp_c = EXCLUDED.track_temp_c,
+            humidity_pct = EXCLUDED.humidity_pct,
+            wind_speed_kmh = EXCLUDED.wind_speed_kmh,
+            wind_dir = EXCLUDED.wind_dir,
+            rainfall = EXCLUDED.rainfall
         RETURNING id
         """,
-        (year, round_number, race_name, circuit_name, circuit_key, race_date),
+        (year, round_number, race_name, circuit_name, circuit_key, race_date,
+         air_temp, track_temp, humidity, wind_speed, wind_dir, rainfall),
     )
     race_id = cur.fetchone()[0]
     print(f"  Race: {race_name} ({circuit_name}) — id={race_id}")
@@ -112,14 +140,21 @@ def ingest_race(conn, year: int, round_number: int):
     laps_df = session.laps.copy()
     laps_df = laps_df[laps_df["IsAccurate"] | laps_df["LapNumber"].notna()]
 
-    # Compute gap to leader per lap
-    leader_times: dict[int, float] = {}
+    # Gap to leader = difference in session-time when each driver COMPLETED a given lap.
+    # FastF1's "Time" column is the session timestamp at lap completion (not the lap duration).
+    # The leader is whoever completed lap N earliest. Everyone else's gap = their Time - leader's Time.
+    # This matches what the F1 timing tower actually shows.
+    leader_completion: dict[int, float] = {}  # lap_num -> leader's session completion time (s)
     for _, row in laps_df.iterrows():
-        lap_num = int(row["LapNumber"]) if pd.notna(row["LapNumber"]) else None
-        if lap_num and pd.notna(row.get("LapTime")):
-            lt = row["LapTime"].total_seconds() if hasattr(row["LapTime"], "total_seconds") else None
-            if lt and (lap_num not in leader_times or lt < leader_times[lap_num]):
-                leader_times[lap_num] = lt
+        lap_num = int(row["LapNumber"]) if pd.notna(row.get("LapNumber")) else None
+        if not lap_num:
+            continue
+        v = row.get("Time")
+        if v is None or (isinstance(v, float) and math.isnan(v)):
+            continue
+        t = v.total_seconds() if hasattr(v, "total_seconds") else None
+        if t and (lap_num not in leader_completion or t < leader_completion[lap_num]):
+            leader_completion[lap_num] = t
 
     lap_rows = []
     pit_rows = []
@@ -154,8 +189,11 @@ def ingest_race(conn, year: int, round_number: int):
         s3 = td_to_s("Sector3Time")
 
         gap = None
-        if lap_time_s and lap_num in leader_times:
-            gap = safe_float(lap_time_s - leader_times[lap_num])
+        v = row.get("Time")
+        if v is not None and not (isinstance(v, float) and math.isnan(v)):
+            session_t = v.total_seconds() if hasattr(v, "total_seconds") else None
+            if session_t and lap_num in leader_completion:
+                gap = safe_float(session_t - leader_completion[lap_num])
 
         compound = str(row.get("Compound", "") or "").upper() or None
         tyre_life = int(row["TyreLife"]) if pd.notna(row.get("TyreLife")) else None
@@ -166,11 +204,10 @@ def ingest_race(conn, year: int, round_number: int):
         lap_rows.append((race_id, driver_id, lap_num, lap_time_s, s1, s2, s3,
                          compound, tyre_life, position, gap, is_pit_out, track_status or None))
 
-        # Pit stop on this lap?
-        if pd.notna(row.get("PitInTime")) and pd.notna(row.get("PitOutTime")):
-            pit_duration = (row["PitOutTime"] - row["PitInTime"]).total_seconds()
-            if 0 < pit_duration < 120:
-                pit_rows.append((race_id, driver_id, lap_num, safe_float(pit_duration)))
+        # PitInTime is set on the lap that ends in the pits.
+        # PitOutTime is set on the following (out) lap — so they're never on the same row.
+        if pd.notna(row.get("PitInTime")):
+            pit_rows.append((race_id, driver_id, lap_num, None))
 
     psycopg2.extras.execute_values(
         cur,
@@ -230,30 +267,39 @@ def ingest_race(conn, year: int, round_number: int):
         except Exception as e:
             print(f"  Track outline skipped: {e}")
 
-    # Car positions — sample telemetry at N_SAMPLES evenly-spaced points per lap per driver
+    # Car positions — slice session.pos_data (session-level, reliable for all drivers)
+    # by each lap's [LapStartTime, Time] window, then downsample to N_SAMPLES points.
     N_SAMPLES = 20
     pos_rows = []
 
     for drv, driver_id in driver_id_map.items():
         try:
+            pos_df = session.pos_data.get(drv)
+            if pos_df is None or "X" not in pos_df.columns or "Y" not in pos_df.columns:
+                continue
+            if "SessionTime" not in pos_df.columns:
+                continue
             drv_laps = session.laps.pick_drivers(drv)
             for _, lap_row in drv_laps.iterrows():
                 lap_num = int(lap_row["LapNumber"]) if pd.notna(lap_row.get("LapNumber")) else None
                 if lap_num is None:
                     continue
-                try:
-                    tel = lap_row.get_telemetry()
-                    if tel is None or "X" not in tel.columns:
-                        continue
-                    tel = tel[["X", "Y"]].dropna()
-                    if len(tel) < 2:
-                        continue
-                    indices = np.linspace(0, len(tel) - 1, N_SAMPLES, dtype=int)
-                    sampled = tel.iloc[indices]
-                    for i, (_, r) in enumerate(sampled.iterrows()):
-                        pos_rows.append((race_id, driver_id, lap_num, i, float(r["X"]), float(r["Y"])))
-                except Exception:
+                t_start = lap_row.get("LapStartTime")
+                t_end = lap_row.get("Time")
+                if t_start is None or t_end is None:
                     continue
+                if not hasattr(t_start, "total_seconds") or not hasattr(t_end, "total_seconds"):
+                    continue
+                lap_pos = pos_df[
+                    (pos_df["SessionTime"] >= t_start) &
+                    (pos_df["SessionTime"] <= t_end)
+                ][["X", "Y"]].dropna()
+                if len(lap_pos) < 2:
+                    continue
+                indices = np.linspace(0, len(lap_pos) - 1, N_SAMPLES, dtype=int)
+                sampled = lap_pos.iloc[indices]
+                for i, (_, r) in enumerate(sampled.iterrows()):
+                    pos_rows.append((race_id, driver_id, lap_num, i, float(r["X"]), float(r["Y"])))
         except Exception:
             continue
 

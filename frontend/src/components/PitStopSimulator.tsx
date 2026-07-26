@@ -121,77 +121,104 @@ export default function PitStopSimulator({ raceId, drivers, laps, pitStops }: Pr
           </div>
 
           {/* Result panel */}
-          {loading && <div className="muted">Computing…</div>}
+          {loading && <div className="muted" style={{ padding: "12px 0" }}>Computing…</div>}
 
           {!loading && result && hypotheticalLap !== actualPitLap && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              {/* Big delta */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+
+              {/* Net result */}
               <div style={{
-                background: delta! < 0 ? "rgba(57,181,74,0.1)" : delta! > 0 ? "rgba(232,0,45,0.1)" : "var(--surface2)",
-                border: `1px solid ${delta! < 0 ? "#39b54a" : delta! > 0 ? "var(--accent)" : "var(--border)"}`,
-                borderRadius: 10,
-                padding: "20px 24px",
-                textAlign: "center",
+                background: delta! < 0 ? "rgba(0,210,110,0.07)" : delta! > 0 ? "rgba(232,0,45,0.07)" : "var(--surface2)",
+                border: `1px solid ${delta! < 0 ? "#00d26a44" : delta! > 0 ? "#e8002d44" : "var(--border)"}`,
+                borderRadius: 10, padding: "18px 22px", textAlign: "center",
               }}>
-                <div className="muted" style={{ marginBottom: 4 }}>Estimated race time change</div>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", letterSpacing: "0.06em", marginBottom: 6 }}>
+                  NET RACE TIME CHANGE
+                </div>
                 <div style={{
-                  fontSize: 48,
-                  fontWeight: 900,
-                  color: delta! < 0 ? "#39b54a" : delta! > 0 ? "var(--accent)" : "var(--text)",
-                  letterSpacing: "-0.03em",
+                  fontSize: 52, fontWeight: 900, letterSpacing: "-0.04em",
+                  color: delta! < 0 ? "#00d26a" : delta! > 0 ? "var(--accent)" : "var(--text)",
                 }}>
                   {delta! > 0 ? "+" : ""}{delta!.toFixed(2)}s
                 </div>
-                <div className="muted" style={{ marginTop: 8, fontSize: 13 }}>
-                  {result.interpretation}
+                <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 6 }}>
+                  {delta! < 0 ? "faster overall" : delta! > 0 ? "slower overall" : "no change"}
                 </div>
               </div>
 
-              {/* Degradation context */}
-              <div style={{ display: "flex", gap: 16 }}>
-                <div className="card" style={{ flex: 1, padding: "12px 16px" }}>
-                  <div className="muted" style={{ marginBottom: 2 }}>Tyre degradation</div>
-                  <div style={{ fontSize: 20, fontWeight: 700 }}>{result.deg_rate_s_per_lap.toFixed(3)}s</div>
-                  <div className="muted">per extra lap on used tyres</div>
-                </div>
-                <div className="card" style={{ flex: 1, padding: "12px 16px" }}>
-                  <div className="muted" style={{ marginBottom: 2 }}>Affected window</div>
-                  <div style={{ fontSize: 20, fontWeight: 700 }}>
-                    Laps {Math.min(actualPitLap, hypotheticalLap)}–{Math.max(actualPitLap, hypotheticalLap)}
+              {/* Cost vs gain breakdown */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+                <div className="card" style={{ padding: "12px 14px" }}>
+                  <div style={{ fontSize: 10, color: "var(--text-muted)", letterSpacing: "0.06em", marginBottom: 4 }}>
+                    WINDOW COST
                   </div>
-                  <div className="muted">{result.affected_laps.length} laps analysed</div>
+                  <div style={{ fontSize: 22, fontWeight: 800, color: "var(--accent)" }}>
+                    +{result.window_cost_s.toFixed(2)}s
+                  </div>
+                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
+                    {Math.abs(result.lap_delta)} laps on older tyres
+                  </div>
                 </div>
+                <div className="card" style={{ padding: "12px 14px" }}>
+                  <div style={{ fontSize: 10, color: "var(--text-muted)", letterSpacing: "0.06em", marginBottom: 4 }}>
+                    POST-PIT GAIN
+                  </div>
+                  <div style={{ fontSize: 22, fontWeight: 800, color: "#00d26a" }}>
+                    −{result.post_pit_gain_s.toFixed(2)}s
+                  </div>
+                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
+                    over {result.remaining_laps_after_hyp_pit} remaining laps
+                  </div>
+                </div>
+                <div className="card" style={{ padding: "12px 14px" }}>
+                  <div style={{ fontSize: 10, color: "var(--text-muted)", letterSpacing: "0.06em", marginBottom: 4 }}>
+                    DEG RATE
+                  </div>
+                  <div style={{ fontSize: 22, fontWeight: 800 }}>
+                    {result.deg_rate_s_per_lap.toFixed(3)}s
+                  </div>
+                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
+                    per lap of tyre age
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6, padding: "2px 0" }}>
+                {result.interpretation}
               </div>
 
               {/* Per-lap breakdown */}
               <details>
-                <summary style={{ cursor: "pointer", color: "var(--text-muted)", fontSize: 12, marginBottom: 8 }}>
-                  Per-lap breakdown
+                <summary style={{ cursor: "pointer", fontSize: 11, color: "var(--text-muted)", marginBottom: 8 }}>
+                  Per-lap window breakdown
                 </summary>
                 <div style={{ overflowX: "auto" }}>
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                     <thead>
                       <tr style={{ color: "var(--text-muted)", borderBottom: "1px solid var(--border)" }}>
-                        {["Lap", "Actual (s)", "Hypothetical (s)", "Delta (s)", "Tyre age"].map((h) => (
-                          <th key={h} style={{ textAlign: "left", padding: "6px 10px", fontWeight: 600 }}>{h}</th>
+                        {["Lap", "Actual (s)", "Hypothetical (s)", "Δ (s)", "Tyre age", ""].map(h => (
+                          <th key={h} style={{ textAlign: "left", padding: "5px 10px", fontWeight: 600 }}>{h}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
-                      {result.affected_laps.map((r) => (
-                        <tr key={r.lap_number} style={{ borderBottom: "1px solid var(--border)" }}>
-                          <td style={{ padding: "6px 10px" }}>{r.lap_number}</td>
-                          <td style={{ padding: "6px 10px" }}>{r.actual_lap_time_s?.toFixed(3) ?? "—"}</td>
-                          <td style={{ padding: "6px 10px" }}>{r.hypothetical_lap_time_s?.toFixed(3) ?? "—"}</td>
+                      {result.affected_laps.map(r => (
+                        <tr key={r.lap_number} style={{
+                          borderBottom: "1px solid var(--border-sub)",
+                          opacity: r.safety_car ? 0.4 : 1,
+                        }}>
+                          <td style={{ padding: "5px 10px", fontVariantNumeric: "tabular-nums" }}>{r.lap_number}</td>
+                          <td style={{ padding: "5px 10px", fontVariantNumeric: "tabular-nums" }}>{r.actual_lap_time_s?.toFixed(3) ?? "—"}</td>
+                          <td style={{ padding: "5px 10px", fontVariantNumeric: "tabular-nums" }}>{r.hypothetical_lap_time_s?.toFixed(3) ?? "—"}</td>
                           <td style={{
-                            padding: "6px 10px",
-                            color: (r.delta_s ?? 0) < 0 ? "#39b54a" : (r.delta_s ?? 0) > 0 ? "var(--accent)" : "inherit",
-                            fontWeight: 600,
+                            padding: "5px 10px", fontWeight: 600, fontVariantNumeric: "tabular-nums",
+                            color: (r.delta_s ?? 0) < 0 ? "#00d26a" : (r.delta_s ?? 0) > 0 ? "var(--accent)" : "inherit",
                           }}>
                             {r.delta_s != null ? `${r.delta_s > 0 ? "+" : ""}${r.delta_s.toFixed(3)}` : "—"}
                           </td>
-                          <td style={{ padding: "6px 10px", color: "var(--text-muted)" }}>
-                            {r.tyre_life ?? "—"}
+                          <td style={{ padding: "5px 10px", color: "var(--text-muted)" }}>{r.tyre_life ?? "—"}</td>
+                          <td style={{ padding: "5px 10px", color: "var(--text-muted)", fontSize: 10 }}>
+                            {r.safety_car ? "SC" : ""}
                           </td>
                         </tr>
                       ))}

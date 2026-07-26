@@ -7,7 +7,8 @@ router = APIRouter(prefix="/races", tags=["races"])
 @router.get("")
 def list_races(year: int = None, db=Depends(get_db)):
     sql = """
-        SELECT id, year, round, name, circuit_name, circuit_key, race_date
+        SELECT id, year, round, name, circuit_name, circuit_key, race_date,
+               air_temp_c, track_temp_c, humidity_pct, wind_speed_kmh, wind_dir, rainfall
         FROM races
         WHERE (:year IS NULL OR year = :year)
         ORDER BY year DESC, round ASC
